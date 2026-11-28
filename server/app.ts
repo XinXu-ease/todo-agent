@@ -1,15 +1,23 @@
 import { resolve } from "node:path";
 import express, { type ErrorRequestHandler } from "express";
-import { chatRequestSchema, type ChatMessage } from "../shared/chat.ts";
+import {
+  chatRequestSchema,
+  confirmationDecisionSchema,
+  type ChatMessage,
+  type ChatResponse,
+  type ConfirmationDecision,
+} from "../shared/chat.ts";
+import type { ConfirmationResolution } from "./task-confirmations.ts";
 import type { TaskStore } from "./task-store.ts";
 import { taskRouter } from "./tasks.ts";
 
 interface AppDependencies {
-  reply(messages: ChatMessage[]): Promise<string>;
+  reply(messages: ChatMessage[]): Promise<ChatResponse>;
+  resolveConfirmation?(id: string, action: ConfirmationDecision): ConfirmationResolution;
   tasks: TaskStore;
 }
 
-export function createApp({ reply, tasks }: AppDependencies) {
+export function createApp({ reply, resolveConfirmation, tasks }: AppDependencies) {
   const app = express();
   app.use(express.json({ limit: "1mb" }));
 
@@ -18,8 +26,21 @@ export function createApp({ reply, tasks }: AppDependencies) {
     if (!input.success) {
       return res.status(400).json({ error: "请提供对话记录，并以用户消息结尾。" });
     }
-    const answer = await reply(input.data.messages);
-    res.json({ reply: answer });
+    res.json(await reply(input.data.messages));
+  });
+
+  app.post("/api/chat/confirmations/:id", (req, res) => {
+    const input = confirmationDecisionSchema.safeParse(req.body);
+    if (!input.success) {
+      return res.status(400).json({ error: "请提供 confirm 或 cancel 操作。" });
+    }
+    if (!resolveConfirmation) {
+      return res.status(503).json({ error: "确认服务暂时不可用。" });
+    }
+
+    const result = resolveConfirmation(req.params.id, input.data.action);
+    if (!result.ok) return res.status(result.status).json({ error: result.error });
+    res.json(result.response);
   });
 
   app.use("/api/tasks", taskRouter(tasks));

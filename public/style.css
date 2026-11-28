@@ -126,7 +126,7 @@ h1 {
   font-size: 12px;
   color: #637086;
 }
-.message div {
+.message .bubble {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   padding: 13px 17px;
@@ -143,10 +143,57 @@ h1 {
   display: block;
   text-align: right;
 }
-.user div {
+.user .bubble {
   background: #eaf0ff;
   border-color: #dce5ff;
   border-radius: 16px 4px 16px 16px;
+}
+.confirmation {
+  white-space: normal;
+}
+.confirmation strong {
+  font-size: 13px;
+}
+.confirmation ul {
+  margin: 8px 0;
+  padding-left: 20px;
+}
+.confirmation p {
+  color: #515c71;
+  font-size: 13px;
+}
+.confirmation .proposed-task {
+  color: #192538;
+  margin-top: 8px;
+  font-weight: 600;
+}
+.confirmation-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.confirmation-actions button {
+  border-radius: 10px;
+  padding: 7px 12px;
+  border: 1px solid #b9c4d8;
+}
+.confirmation-actions button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.primary-action {
+  color: white;
+  background: #103ae1;
+  border-color: #103ae1 !important;
+}
+.secondary-action {
+  color: #384860;
+  background: white;
+}
+.confirmation-result {
+  margin-top: 10px;
+  font-weight: 600;
 }
 .compose {
   padding: 12px 0 max(18px, env(safe-area-inset-bottom));

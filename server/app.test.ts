@@ -7,6 +7,10 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import type { ChatMessage } from "../shared/chat.ts";
 import { createApp } from "./app.ts";
+import {
+  createInMemoryTaskConfirmationStore,
+  resolveTaskConfirmation,
+} from "./task-confirmations.ts";
 import { createJsonTaskStore } from "./task-store.ts";
 
 async function startTestApp(t: TestContext) {
@@ -14,11 +18,15 @@ async function startTestApp(t: TestContext) {
   t.after(() => rm(directory, { recursive: true, force: true }));
   const filename = join(directory, "tasks.json");
   const conversations: ChatMessage[][] = [];
+  const tasks = createJsonTaskStore(filename);
+  const confirmations = createInMemoryTaskConfirmationStore();
   const app = createApp({
-    tasks: createJsonTaskStore(filename),
+    tasks,
+    resolveConfirmation: (id, action) =>
+      resolveTaskConfirmation({ id, action, confirmations, tasks }),
     async reply(messages) {
       conversations.push(messages);
-      return "收到";
+      return { reply: "收到" };
     },
   });
 
@@ -39,7 +47,7 @@ async function startTestApp(t: TestContext) {
     };
   }
 
-  return { request, conversations, filename };
+  return { request, conversations, confirmations, filename, tasks };
 }
 
 test("任务 API 可以创建、列出、修改和删除任务", async (t) => {
@@ -72,6 +80,28 @@ test("任务 API 拒绝无效输入并区分不存在的任务", async (t) => {
   assert.equal((await request("DELETE", "/api/tasks/missing")).status, 404);
 });
 
+test("任务 API 可以创建、修改和清除可选到期日期", async (t) => {
+  const { request } = await startTestApp(t);
+  const created = await request("POST", "/api/tasks", {
+    title: "交电费",
+    dueDate: "2026-11-27",
+  });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.dueDate, "2026-11-27");
+
+  const item = `/api/tasks/${created.body.id}`;
+  assert.equal(
+    (await request("PATCH", item, { dueDate: "2026-11-28" })).body.dueDate,
+    "2026-11-28",
+  );
+  const cleared = await request("PATCH", item, { dueDate: null });
+  assert.equal("dueDate" in cleared.body, false);
+  assert.equal(
+    (await request("POST", "/api/tasks", { title: "无效", dueDate: "明天" })).status,
+    400,
+  );
+});
+
 test("更新已有 JSON 清单时保留其他任务和扩展字段", async (t) => {
   const { request, filename } = await startTestApp(t);
   const first = { id: "a", title: "买牛奶", done: false, priority: 1 };
@@ -95,4 +125,36 @@ test("聊天 API 只将有效的完整对话传给智能体，并返回其回复
   const invalid = await request("POST", "/api/chat", { messages: messages.slice(0, 2) });
   assert.equal(invalid.status, 400);
   assert.deepEqual(conversations, [messages]);
+});
+
+test("确认 API 可以执行或取消一次性创建操作", async (t) => {
+  const { request, confirmations, tasks } = await startTestApp(t);
+  const existing = tasks.create("去超市买牛奶");
+  const confirmed = confirmations.create({
+    proposedTitle: "买牛奶",
+    similarTasks: [existing],
+    reason: "任务相似。",
+  });
+
+  assert.deepEqual(
+    await request("POST", `/api/chat/confirmations/${confirmed.id}`, { action: "confirm" }),
+    { status: 200, body: { reply: "已添加待办「买牛奶」。" } },
+  );
+  assert.equal(tasks.list().length, 2);
+  assert.equal(
+    (await request("POST", `/api/chat/confirmations/${confirmed.id}`, { action: "confirm" }))
+      .status,
+    404,
+  );
+
+  const cancelled = confirmations.create({
+    proposedTitle: "买面包",
+    similarTasks: [existing],
+    reason: "任务相似。",
+  });
+  assert.equal(
+    (await request("POST", `/api/chat/confirmations/${cancelled.id}`, { action: "cancel" })).status,
+    200,
+  );
+  assert.equal(tasks.list().length, 2);
 });

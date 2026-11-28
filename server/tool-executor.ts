@@ -1,5 +1,7 @@
 import type { z } from "zod";
+import type { CreateTaskConfirmation } from "../shared/chat.ts";
 import type { TaskStore } from "./task-store.ts";
+import type { TaskConfirmationStore } from "./task-confirmations.ts";
 import { toolArgumentSchemas } from "./tools.ts";
 
 export interface ToolCallRequest {
@@ -10,6 +12,7 @@ export interface ToolCallRequest {
 interface ToolSuccess {
   ok: true;
   data: unknown;
+  confirmation?: CreateTaskConfirmation;
 }
 
 interface ToolFailure {
@@ -51,7 +54,7 @@ function parseArguments<T>(rawArguments: string, schema: z.ZodType<T>): ParsedAr
   return { valid: true, value: parsed.data };
 }
 
-export function createToolExecutor(tasks: TaskStore) {
+export function createToolExecutor(tasks: TaskStore, confirmations?: TaskConfirmationStore) {
   return function executeTool(call: ToolCallRequest): ToolExecutionResult {
     switch (call.name) {
       case "listTasks": {
@@ -63,7 +66,45 @@ export function createToolExecutor(tasks: TaskStore) {
       case "createTask": {
         const input = parseArguments(call.arguments, toolArgumentSchemas.createTask);
         if (!input.valid) return input.result;
-        return { ok: true, data: { task: tasks.create(input.value.title) } };
+        const normalizedTitle = input.value.title.toLocaleLowerCase();
+        const duplicate = tasks
+          .list()
+          .find((task) => task.title.trim().toLocaleLowerCase() === normalizedTitle);
+        if (duplicate) {
+          return {
+            ok: false,
+            error: "已经存在同名任务，请使用 requestCreateConfirmation 请求用户确认。",
+            details: [`相似任务 ID：${duplicate.id}`],
+          };
+        }
+        return {
+          ok: true,
+          data: { task: tasks.create(input.value.title, input.value.dueDate) },
+        };
+      }
+
+      case "requestCreateConfirmation": {
+        const input = parseArguments(call.arguments, toolArgumentSchemas.requestCreateConfirmation);
+        if (!input.valid) return input.result;
+        if (!confirmations) return { ok: false, error: "确认服务暂时不可用。" };
+
+        const requestedIds = [...new Set(input.value.similarTaskIds)];
+        const tasksById = new Map(tasks.list().map((task) => [task.id, task]));
+        const similarTasks = requestedIds.flatMap((id) => {
+          const task = tasksById.get(id);
+          return task ? [task] : [];
+        });
+        if (similarTasks.length !== requestedIds.length) {
+          return { ok: false, error: "相似任务已经变化，请重新调用 listTasks。" };
+        }
+
+        const confirmation = confirmations.create({
+          proposedTitle: input.value.title,
+          proposedDueDate: input.value.dueDate,
+          similarTasks,
+          reason: input.value.reason,
+        });
+        return { ok: true, data: { confirmation }, confirmation };
       }
 
       case "updateTask": {

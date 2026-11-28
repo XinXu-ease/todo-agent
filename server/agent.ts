@@ -5,6 +5,7 @@ import type {
   ChatCompletionMessageToolCall,
 } from "openai/resources/chat/completions";
 import type { ChatMessage } from "../shared/chat.ts";
+import type { ChatResponse, CreateTaskConfirmation } from "../shared/chat.ts";
 import type {
   AgentEventLogger,
   AgentEventStatus,
@@ -12,9 +13,10 @@ import type {
   TodoTaskSnapshot,
   ToolCallLog,
 } from "./agent-event-logger.ts";
-import { systemPrompt } from "./prompts.ts";
+import { createSystemPrompt } from "./prompts.ts";
 import type { TaskStore } from "./task-store.ts";
-import { createToolExecutor } from "./tool-executor.ts";
+import type { TaskConfirmationStore } from "./task-confirmations.ts";
+import { createToolExecutor, type ToolExecutionResult } from "./tool-executor.ts";
 import { taskTools } from "./tools.ts";
 
 export type { ChatMessage } from "../shared/chat.ts";
@@ -35,6 +37,9 @@ interface AgentDependencies {
   model: string;
   tasks: TaskStore;
   eventLogger?: AgentEventLogger;
+  confirmations?: TaskConfirmationStore;
+  now?: () => Date;
+  timeZone?: string;
 }
 
 function toModelMessage(message: ChatMessage): ChatCompletionMessageParam {
@@ -71,10 +76,25 @@ function safelyLog(action: () => void) {
   }
 }
 
-export function createAgent({ complete, model, tasks, eventLogger }: AgentDependencies) {
-  const executeTool = createToolExecutor(tasks);
+const toolsRequiringPriorList = new Set([
+  "createTask",
+  "requestCreateConfirmation",
+  "updateTask",
+  "deleteTask",
+]);
 
-  return async function reply(chatHistory: ChatMessage[]): Promise<string> {
+export function createAgent({
+  complete,
+  model,
+  tasks,
+  eventLogger,
+  confirmations,
+  now = () => new Date(),
+  timeZone = process.env.APP_TIME_ZONE || Intl.DateTimeFormat().resolvedOptions().timeZone,
+}: AgentDependencies) {
+  const executeTool = createToolExecutor(tasks, confirmations);
+
+  return async function reply(chatHistory: ChatMessage[]): Promise<ChatResponse> {
     let eventNumber: number | undefined;
     if (eventLogger) safelyLog(() => (eventNumber = eventLogger.startEvent()));
 
@@ -86,9 +106,14 @@ export function createAgent({ complete, model, tasks, eventLogger }: AgentDepend
     }
 
     const messages: ChatCompletionMessageParam[] = [
-      { role: "system", content: systemPrompt },
+      {
+        role: "system",
+        content: createSystemPrompt({ today: dateInTimeZone(now(), timeZone), timeZone }),
+      },
       ...chatHistory.map(toModelMessage),
     ];
+    let hasListedTasks = false;
+    let pendingConfirmation: CreateTaskConfirmation | undefined;
 
     try {
       for (let round = 0; round < MAX_AGENT_ROUNDS; round += 1) {
@@ -104,7 +129,10 @@ export function createAgent({ complete, model, tasks, eventLogger }: AgentDepend
         const toolCalls = message.tool_calls ?? [];
         if (toolCalls.length === 0) {
           finishEvent("completed");
-          return message.content?.trim() || "抱歉，我暂时无法生成回复。";
+          return {
+            reply: message.content?.trim() || "抱歉，我暂时无法生成回复。",
+            ...(pendingConfirmation && { confirmation: pendingConfirmation }),
+          };
         }
 
         const functionToolCalls = toolCalls.filter(
@@ -117,7 +145,7 @@ export function createAgent({ complete, model, tasks, eventLogger }: AgentDepend
 
         if (round === MAX_AGENT_ROUNDS - 1) {
           finishEvent("round_limit");
-          return "操作步骤过多，请换一种更明确的说法重试。";
+          return { reply: "操作步骤过多，请换一种更明确的说法重试。" };
         }
 
         messages.push({
@@ -127,13 +155,23 @@ export function createAgent({ complete, model, tasks, eventLogger }: AgentDepend
         });
 
         const toolCallLogs: ToolCallLog[] = [];
+        let listedThisRound = false;
         for (const toolCall of functionToolCalls) {
           const before = structuredClone(tasks.list());
-          const result = executeTool({
-            name: toolCall.function.name,
-            arguments: toolCall.function.arguments,
-          });
+          const result: ToolExecutionResult =
+            toolsRequiringPriorList.has(toolCall.function.name) && !hasListedTasks
+              ? {
+                  ok: false,
+                  error: "执行此操作前必须在更早一轮调用 listTasks。",
+                }
+              : executeTool({
+                  name: toolCall.function.name,
+                  arguments: toolCall.function.arguments,
+                });
           const after = structuredClone(tasks.list());
+
+          if (toolCall.function.name === "listTasks" && result.ok) listedThisRound = true;
+          if (result.ok && result.confirmation) pendingConfirmation = result.confirmation;
 
           toolCallLogs.push({
             toolCallId: toolCall.id,
@@ -149,6 +187,7 @@ export function createAgent({ complete, model, tasks, eventLogger }: AgentDepend
             content: JSON.stringify(result),
           });
         }
+        if (listedThisRound) hasListedTasks = true;
 
         if (eventLogger && eventNumber !== undefined) {
           const currentEventNumber = eventNumber;
@@ -162,10 +201,21 @@ export function createAgent({ complete, model, tasks, eventLogger }: AgentDepend
       }
 
       finishEvent("round_limit");
-      return "操作步骤过多，请换一种更明确的说法重试。";
+      return { reply: "操作步骤过多，请换一种更明确的说法重试。" };
     } catch (error) {
       finishEvent("failed");
       throw error;
     }
   };
+}
+
+function dateInTimeZone(date: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const value = (type: "year" | "month" | "day") => parts.find((part) => part.type === type)?.value;
+  return `${value("year")}-${value("month")}-${value("day")}`;
 }

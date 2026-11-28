@@ -1,6 +1,6 @@
 import { useRef, useState, type KeyboardEvent } from "react";
-import type { ChatMessage } from "../shared/chat.ts";
-import { requestReply } from "./chat-client.ts";
+import type { ChatMessage, ConfirmationDecision, DisplayMessage } from "../shared/chat.ts";
+import { requestReply, resolveConfirmation } from "./chat-client.ts";
 import { ChatHistory } from "./ChatHistory.tsx";
 
 function isSendShortcut(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -10,7 +10,7 @@ function isSendShortcut(event: KeyboardEvent<HTMLTextAreaElement>) {
 }
 
 export default function App() {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<DisplayMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -19,18 +19,66 @@ export default function App() {
   async function send(text: string) {
     const content = text.trim();
     if (!content || pending) return;
-    const outgoing: ChatMessage[] = [...messages, { role: "user", content }];
+    const outgoing: DisplayMessage[] = [...messages, { role: "user", content }];
     setMessages(outgoing);
     setDraft("");
     setPending(true);
     setError("");
     try {
-      const answer = await requestReply(outgoing);
-      setMessages([...outgoing, { role: "assistant", content: answer }]);
+      const answer = await requestReply(toChatHistory(outgoing));
+      setMessages([
+        ...outgoing,
+        {
+          role: "assistant",
+          content: answer.reply,
+          confirmation: answer.confirmation,
+          ...(answer.confirmation && { confirmationState: "available" }),
+        },
+      ]);
     } catch (cause) {
       setMessages(messages);
       setDraft(text);
       setError(cause instanceof Error ? `发送失败：${cause.message}` : "发送失败，请重试。");
+    } finally {
+      setPending(false);
+      requestAnimationFrame(() => input.current?.focus());
+    }
+  }
+
+  async function decideConfirmation(messageIndex: number, action: ConfirmationDecision) {
+    if (pending) return;
+    const target = messages[messageIndex];
+    const confirmation = target?.confirmation;
+    if (!confirmation || target.confirmationState !== "available") return;
+
+    const original = messages;
+    const marked = messages.map((message, index) =>
+      index === messageIndex ? { ...message, confirmationState: "pending" as const } : message,
+    );
+    const choice =
+      action === "confirm"
+        ? `仍然添加「${confirmation.proposedTitle}」`
+        : `取消添加「${confirmation.proposedTitle}」`;
+    const outgoing: DisplayMessage[] = [...marked, { role: "user", content: choice }];
+    setMessages(outgoing);
+    setPending(true);
+    setError("");
+
+    try {
+      const answer = await resolveConfirmation(confirmation.id, action);
+      const settled = outgoing.map((message, index) =>
+        index === messageIndex
+          ? {
+              ...message,
+              confirmationState:
+                action === "confirm" ? ("confirmed" as const) : ("cancelled" as const),
+            }
+          : message,
+      );
+      setMessages([...settled, { role: "assistant", content: answer.reply }]);
+    } catch (cause) {
+      setMessages(original);
+      setError(cause instanceof Error ? `操作失败：${cause.message}` : "操作失败，请重试。");
     } finally {
       setPending(false);
       requestAnimationFrame(() => input.current?.focus());
@@ -45,7 +93,12 @@ export default function App() {
         <span>小明智能体</span>
       </header>
       <main>
-        <ChatHistory messages={messages} pending={pending} onSelectPrompt={send} />
+        <ChatHistory
+          messages={messages}
+          pending={pending}
+          onSelectPrompt={send}
+          onResolveConfirmation={decideConfirmation}
+        />
         <div className="compose">
           {error && (
             <p className="error" role="alert">
@@ -82,4 +135,8 @@ export default function App() {
       </main>
     </div>
   );
+}
+
+function toChatHistory(messages: DisplayMessage[]): ChatMessage[] {
+  return messages.map(({ role, content }) => ({ role, content }));
 }

@@ -3,14 +3,20 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname } from "node:path";
 import { z } from "zod";
 
-const storedTask = z.looseObject({ id: z.string(), title: z.string(), done: z.boolean() });
+const dueDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const storedTask = z.looseObject({
+  id: z.string(),
+  title: z.string(),
+  done: z.boolean(),
+  dueDate: dueDateSchema.optional(),
+});
 const taskList = z.array(storedTask);
 type Task = z.infer<typeof storedTask>;
-type TaskChanges = Partial<Pick<Task, "title" | "done">>;
+type TaskChanges = Partial<Pick<Task, "title" | "done">> & { dueDate?: string | null };
 
 export interface TaskStore {
   list(): Task[];
-  create(title: string): Task;
+  create(title: string, dueDate?: string): Task;
   update(id: string, changes: TaskChanges): Task | undefined;
   remove(id: string): boolean;
 }
@@ -32,8 +38,8 @@ export function createJsonTaskStore(filename: string): TaskStore {
   return {
     list,
 
-    create(title) {
-      const task = { id: randomUUID(), title, done: false };
+    create(title, dueDate) {
+      const task: Task = { id: randomUUID(), title, done: false, ...(dueDate && { dueDate }) };
       save([...list(), task]);
       return task;
     },
@@ -43,7 +49,10 @@ export function createJsonTaskStore(filename: string): TaskStore {
       const task = tasks.find((item) => item.id === id);
       if (!task) return undefined;
 
-      Object.assign(task, changes);
+      const { dueDate, ...otherChanges } = changes;
+      Object.assign(task, otherChanges);
+      if (dueDate === null) delete task.dueDate;
+      else if (dueDate !== undefined) task.dueDate = dueDate;
       save(tasks);
       return task;
     },

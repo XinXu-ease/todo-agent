@@ -67,12 +67,15 @@ test("按 Event 和调用轮次记录工具及待办状态变化", async () => {
       eventLogger: createJsonAgentEventLogger(logFilename),
     });
 
-    assert.equal(await reply([{ role: "user", content: "牛奶买好了" }]), "已完成。");
+    assert.deepEqual(await reply([{ role: "user", content: "牛奶买好了" }]), {
+      reply: "已完成。",
+    });
     assert.equal(requests.length, 3);
 
     const logs = JSON.parse(await readFile(logFilename, "utf8")) as AgentEventLog[];
     assert.equal(logs.length, 1);
     assert.equal(logs[0]?.eventNumber, 1);
+    assert.equal(logs[0]?.source, "agent");
     assert.equal(logs[0]?.status, "completed");
     assert.equal(logs[0]?.rounds[0]?.round, 1);
     assert.equal(logs[0]?.rounds[0]?.toolCalls[0]?.toolName, "listTasks");
