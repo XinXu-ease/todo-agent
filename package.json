@@ -3,12 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "main": "dist/electron/main.cjs",
   "scripts": {
     "dev": "node --watch --env-file-if-exists=.env server/index.ts",
-    "build": "esbuild src/main.tsx --bundle --minify --outfile=dist/chat.js",
+    "build": "npm run build:web && npm run build:electron",
+    "build:web": "esbuild src/main.tsx --bundle --minify --outfile=dist/chat.js",
+    "build:electron": "esbuild electron/main.ts electron/preload.ts --bundle --platform=node --packages=external --external:electron --outdir=dist/electron --out-extension:.js=.cjs",
+    "electron:dev": "npm run build && node electron/launch.mjs",
     "start": "node --env-file-if-exists=.env server/index.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --test server/*.test.ts",
+    "test": "node --test server/*.test.ts electron/*.test.ts",
     "test:live": "RUN_DEEPSEEK_LIVE=1 node --env-file-if-exists=.env --test server/agent.live.test.ts",
     "fmt": "oxfmt --write .",
     "fmt:check": "oxfmt --check .",
@@ -17,6 +21,7 @@
     "predev": "npm run build"
   },
   "dependencies": {
+    "dotenv": "^17.2.3",
     "express": "^5.3.0",
     "openai": "^7.64.0",
     "react": "^19.3.1",
@@ -28,6 +33,7 @@
     "@types/node": "^24.19.2",
     "@types/react": "^19.3.1",
     "@types/react-dom": "^19.3.0",
+    "electron": "^45.5.0",
     "esbuild": "^0.28.2",
     "oxfmt": "^0.80.0",
     "oxlint": "^1.95.0",
@@ -35,5 +41,6 @@
   },
   "engines": {
     "node": ">=24.12.0"
-  }
+  },
+  "productName": "TokeNow"
 }

@@ -31,12 +31,16 @@ async function startTestApp(t: TestContext) {
   });
 
   const server = app.listen(0, "127.0.0.1");
-  t.after(() => server[Symbol.asyncDispose]());
+  t.after(async () => {
+    server.closeAllConnections();
+    await server[Symbol.asyncDispose]();
+  });
   await once(server, "listening");
   const { port } = server.address() as AddressInfo;
+  const baseUrl = `http://127.0.0.1:${port}`;
 
   async function request(method: string, path: string, body?: unknown) {
-    const response = await fetch(`http://127.0.0.1:${port}${path}`, {
+    const response = await fetch(`${baseUrl}${path}`, {
       method,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -47,8 +51,35 @@ async function startTestApp(t: TestContext) {
     };
   }
 
-  return { request, conversations, confirmations, filename, tasks };
+  return { request, conversations, confirmations, filename, tasks, baseUrl };
 }
+
+test("健康检查可以识别 Todo Agent 服务", async (t) => {
+  const { request } = await startTestApp(t);
+  assert.deepEqual(await request("GET", "/api/health"), {
+    status: 200,
+    body: { app: "todo-agent", version: 1 },
+  });
+});
+
+test("任务事件流在连接和修改后发送最新列表", async (t) => {
+  const { request, baseUrl } = await startTestApp(t);
+  const controller = new AbortController();
+  t.after(() => controller.abort());
+  const response = await fetch(`${baseUrl}/api/tasks/events`, { signal: controller.signal });
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") ?? "", /text\/event-stream/);
+  assert.ok(response.body);
+
+  const reader = response.body.getReader();
+  const nextEvent = createEventReader(reader);
+  assert.deepEqual(await nextEvent(), []);
+
+  const created = await request("POST", "/api/tasks", { title: "买牛奶" });
+  assert.equal(created.status, 201);
+  assert.deepEqual(await nextEvent(), [created.body]);
+  await reader.cancel();
+});
 
 test("任务 API 可以创建、列出、修改和删除任务", async (t) => {
   const { request } = await startTestApp(t);
@@ -158,3 +189,27 @@ test("确认 API 可以执行或取消一次性创建操作", async (t) => {
   );
   assert.equal(tasks.list().length, 2);
 });
+
+function createEventReader(reader: ReadableStreamDefaultReader<Uint8Array>) {
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  return async function nextEvent(): Promise<unknown> {
+    while (true) {
+      const boundary = buffer.indexOf("\n\n");
+      if (boundary >= 0) {
+        const event = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
+        const data = event
+          .split("\n")
+          .find((line) => line.startsWith("data: "))
+          ?.slice(6);
+        if (data !== undefined) return JSON.parse(data) as unknown;
+      }
+
+      const { value, done } = await reader.read();
+      if (done) throw new Error("任务事件流意外结束。");
+      buffer += decoder.decode(value, { stream: true });
+    }
+  };
+}

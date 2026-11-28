@@ -43,6 +43,27 @@ PORT=3001 npm run dev
 
 前后端共用同一个地址。服务端代码变更后会自动重启；修改前端 TSX 或 CSS 后，需要运行 `npm run build` 并刷新页面。
 
+## Electron 悬浮窗
+
+启动桌面悬浮版本：
+
+```sh
+npm run electron:dev
+```
+
+Electron 会优先连接 `127.0.0.1:3000` 上已经运行的 Todo Agent；如果没有现有服务，它会在应用进程内启动同一个 Express、Agent 和 TaskStore。Electron 运行期间仍可在浏览器打开 <http://127.0.0.1:3000>，两端会实时显示同一份任务数据。
+
+悬浮图标使用网页现有 Logo，并提供以下操作：
+
+- 无面板时左键单击：打开聊天窗口。
+- 无面板时右键单击：打开任务列表。
+- 任一面板显示时再次左键或右键单击：收起全部。
+- 点击聊天窗口或任务列表之外的区域：自动收起当前面板。
+- 拖动：移动悬浮图标并记住位置，拖动不会触发打开操作。
+- 系统托盘：打开聊天、打开任务、隐藏全部或退出。
+
+当前 Electron 版本用于本地开发运行，尚未制作安装包或配置代码签名。
+
 ## 使用方式
 
 可以通过中文对话创建、查看、修改和删除任务，例如：
@@ -87,6 +108,8 @@ PORT=3001 npm run dev
 | [server/tasks.ts](server/tasks.ts)                           | 任务 HTTP API 的输入校验和响应                  |
 | [server/task-store.ts](server/task-store.ts)                 | 读写本地 JSON 任务清单                          |
 | [server/openapi.yaml](server/openapi.yaml)                   | 任务 API 的完整请求和响应定义                   |
+| [electron/main.ts](electron/main.ts)                         | Electron 窗口、手势、定位、托盘和服务生命周期   |
+| [electron/preload.ts](electron/preload.ts)                   | 向隔离 renderer 暴露最小化桌面 IPC              |
 
 任务 HTTP API 和 Agent Tool Executor 共用同一个 TaskStore，不会在同一个 Node.js 进程内重复发送内部 HTTP 请求。
 

@@ -17,6 +17,23 @@ const taskNotFound = { error: "找不到这条任务。" };
 export function taskRouter(tasks: TaskStore) {
   const router = Router();
 
+  router.get("/events", (req, res) => {
+    res.status(200);
+    res.set({
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "Content-Type": "text/event-stream",
+    });
+    res.flushHeaders();
+
+    const send = (currentTasks: ReturnType<TaskStore["list"]>) => {
+      res.write(`data: ${JSON.stringify(currentTasks)}\n\n`);
+    };
+    send(tasks.list());
+    const unsubscribe = tasks.subscribe(send);
+    req.on("close", unsubscribe);
+  });
+
   router.get("/", (_req, res) => {
     res.json(tasks.list());
   });

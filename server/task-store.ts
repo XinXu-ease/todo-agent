@@ -11,17 +11,23 @@ const storedTask = z.looseObject({
   dueDate: dueDateSchema.optional(),
 });
 const taskList = z.array(storedTask);
-type Task = z.infer<typeof storedTask>;
-type TaskChanges = Partial<Pick<Task, "title" | "done">> & { dueDate?: string | null };
+export type Task = z.infer<typeof storedTask>;
+export type TaskChanges = Partial<Pick<Task, "title" | "done">> & {
+  dueDate?: string | null;
+};
+export type TaskListListener = (tasks: Task[]) => void;
 
 export interface TaskStore {
   list(): Task[];
   create(title: string, dueDate?: string): Task;
   update(id: string, changes: TaskChanges): Task | undefined;
   remove(id: string): boolean;
+  subscribe(listener: TaskListListener): () => void;
 }
 
 export function createJsonTaskStore(filename: string): TaskStore {
+  const listeners = new Set<TaskListListener>();
+
   function list(): Task[] {
     if (!existsSync(filename)) return [];
     return taskList.parse(JSON.parse(readFileSync(filename, "utf8")));
@@ -33,6 +39,14 @@ export function createJsonTaskStore(filename: string): TaskStore {
     const temporary = filename + ".tmp";
     writeFileSync(temporary, JSON.stringify(tasks, null, 2) + "\n");
     renameSync(temporary, filename);
+    const snapshot = structuredClone(tasks);
+    for (const listener of listeners) {
+      try {
+        listener(structuredClone(snapshot));
+      } catch (error) {
+        console.error("通知任务列表变更失败：", error);
+      }
+    }
   }
 
   return {
@@ -64,6 +78,11 @@ export function createJsonTaskStore(filename: string): TaskStore {
 
       save(remaining);
       return true;
+    },
+
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
     },
   };
 }

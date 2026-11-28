@@ -21,6 +21,10 @@ export function createApp({ reply, resolveConfirmation, tasks }: AppDependencies
   const app = express();
   app.use(express.json({ limit: "1mb" }));
 
+  app.get("/api/health", (_req, res) => {
+    res.json({ app: "todo-agent", version: 1 });
+  });
+
   app.post("/api/chat", async (req, res) => {
     const input = chatRequestSchema.safeParse(req.body);
     if (!input.success) {

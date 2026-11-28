@@ -29,6 +29,19 @@ export async function updateTaskCompletion(id: string, done: boolean): Promise<T
   throw new Error("暂时无法更新任务状态。");
 }
 
+export function subscribeToTasks(onTasks: (tasks: TaskListItem[]) => void): () => void {
+  const source = new EventSource("/api/tasks/events");
+  source.onmessage = (event) => {
+    try {
+      const value: unknown = JSON.parse(event.data);
+      if (isTaskList(value)) onTasks(value);
+    } catch {
+      // EventSource 会继续监听；异常事件不会覆盖最后一次有效任务列表。
+    }
+  };
+  return () => source.close();
+}
+
 function isTaskList(value: unknown): value is TaskListItem[] {
   return Array.isArray(value) && value.every(isTaskListItem);
 }

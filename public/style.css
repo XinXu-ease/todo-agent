@@ -12,6 +12,9 @@ h1,
 p {
   margin: 0;
 }
+body {
+  min-height: 100dvh;
+}
 button,
 textarea {
   font: inherit;
@@ -452,4 +455,146 @@ textarea {
   .thread {
     width: calc(100% - 24px);
   }
+}
+
+body[data-surface="chat"],
+body[data-surface="tasks"],
+body[data-surface="floating"] {
+  overflow: hidden;
+  background: transparent;
+}
+.desktop-surface {
+  padding: 6px;
+  background: transparent;
+}
+.desktop-surface main {
+  padding: 0;
+}
+.chat-surface {
+  height: 100dvh;
+}
+.chat-surface main {
+  flex: 1;
+  min-height: 0;
+}
+.chat-surface .chat-panel {
+  height: 100%;
+  border-radius: 18px;
+}
+.chat-surface .thread,
+.chat-surface .compose {
+  width: calc(100% - 20px);
+}
+.chat-surface .compose {
+  padding: 8px 0 10px;
+}
+.chat-surface .compose > small {
+  display: none;
+}
+.chat-surface form {
+  padding: 9px;
+  border-radius: 16px;
+}
+.chat-surface .thread {
+  gap: 14px;
+  padding: 18px 0;
+}
+.chat-surface .message .bubble {
+  padding: 10px 13px;
+}
+.chat-surface .welcome {
+  padding: 12px 10px;
+}
+.chat-surface .welcome img {
+  width: 54px;
+  border-radius: 16px;
+}
+.chat-surface h1 {
+  margin-top: 8px;
+  font-size: 27px;
+}
+.chat-surface .examples {
+  margin-top: 12px;
+  gap: 6px;
+}
+.chat-surface .examples button {
+  padding: 7px 11px;
+}
+.tasks-surface {
+  height: 100dvh;
+}
+.tasks-surface .task-panel {
+  order: initial;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  align-self: stretch;
+  border-radius: 18px;
+}
+.tasks-surface .task-table-wrap {
+  flex: 1;
+}
+.tasks-surface .task-panel-heading {
+  padding: 14px;
+}
+.tasks-surface .task-panel h2 {
+  font-size: 18px;
+}
+.tasks-surface .task-panel th,
+.tasks-surface .task-panel td {
+  padding-block: 9px;
+}
+.tasks-surface .task-panel th:first-child,
+.tasks-surface .task-panel td:first-child {
+  padding-left: 14px;
+}
+.tasks-surface .task-panel th:last-child,
+.tasks-surface .task-panel td:last-child {
+  padding-right: 14px;
+}
+.tasks-surface .task-count {
+  min-width: 28px;
+  height: 28px;
+  border-radius: 9px;
+}
+.tasks-surface .task-empty,
+.tasks-surface .task-state {
+  padding: 28px 14px;
+}
+.floating-surface {
+  width: 100vw;
+  height: 100vh;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  user-select: none;
+}
+.floating-icon {
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #ffffff80;
+  border-radius: 16px;
+  background: #103ae1;
+  box-shadow: 0 6px 18px #102a7750;
+  cursor: grab;
+  touch-action: none;
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease;
+}
+.floating-icon:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px #102a7760;
+}
+.floating-icon:active {
+  cursor: grabbing;
+  transform: scale(0.98);
+}
+.floating-icon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
