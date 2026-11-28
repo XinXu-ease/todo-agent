@@ -1,15 +1,18 @@
 import { join } from "node:path";
 import { createAgent } from "./agent.ts";
+import { createJsonAgentEventLogger } from "./agent-event-logger.ts";
 import { createApp } from "./app.ts";
 import { getModelClient, model } from "./model.ts";
 import { createJsonTaskStore } from "./task-store.ts";
 
 const tasks = createJsonTaskStore(join("data", "tasks.json"));
+const eventLogger = createJsonAgentEventLogger(join("data", "agent-event-log.json"));
 const client = getModelClient();
 const reply = createAgent({
   complete: (request) => client.chat.completions.create(request),
   model,
   tasks,
+  eventLogger,
 });
 const app = createApp({ reply, tasks });
 const port = Number(process.env.PORT || 3000);

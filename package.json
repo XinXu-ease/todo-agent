@@ -9,6 +9,7 @@
     "start": "node --env-file-if-exists=.env server/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test server/*.test.ts",
+    "test:live": "RUN_DEEPSEEK_LIVE=1 node --env-file-if-exists=.env --test server/agent.live.test.ts",
     "fmt": "oxfmt --write .",
     "fmt:check": "oxfmt --check .",
     "lint": "oxlint .",
