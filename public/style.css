@@ -56,8 +56,26 @@ header span {
 main {
   flex: 1;
   min-height: 0;
+  padding: 24px clamp(16px, 4vw, 56px);
+}
+.workspace {
+  width: min(100%, 1380px);
+  height: 100%;
+  min-height: 0;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 390px);
+  gap: 24px;
+}
+.chat-panel {
+  min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
+  background: #fbfcff;
+  border: 1px solid #e0e4ed;
+  border-radius: 24px;
+  overflow: hidden;
 }
 .scroll {
   overflow-y: auto;
@@ -196,7 +214,7 @@ h1 {
   font-weight: 600;
 }
 .compose {
-  padding: 12px 0 max(18px, env(safe-area-inset-bottom));
+  padding: 12px 24px max(18px, env(safe-area-inset-bottom));
 }
 form {
   display: flex;
@@ -243,4 +261,195 @@ textarea {
 .error {
   color: #95271e;
   margin: 0 0 8px;
+}
+.task-panel {
+  min-width: 0;
+  align-self: start;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: white;
+  border: 1px solid #e0e4ed;
+  border-radius: 24px;
+  box-shadow: 0 8px 30px #1b30580a;
+}
+.task-panel-heading {
+  padding: 24px 24px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #e9ecf2;
+}
+.task-panel-heading p {
+  margin-bottom: 4px;
+  color: #6a7589;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.task-panel h2 {
+  margin: 0;
+  font-size: 20px;
+  letter-spacing: -0.025em;
+}
+.task-count {
+  min-width: 32px;
+  height: 32px;
+  padding: 0 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #1643e7;
+  background: #eaf0ff;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.task-table-wrap {
+  min-height: 160px;
+  overflow: auto;
+}
+.task-panel table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+}
+.task-panel th,
+.task-panel td {
+  padding: 14px 12px;
+  text-align: left;
+  vertical-align: middle;
+  border-bottom: 1px solid #edf0f5;
+  overflow-wrap: anywhere;
+}
+.task-panel th:first-child,
+.task-panel td:first-child {
+  width: 46%;
+  padding-left: 24px;
+}
+.task-panel th:last-child,
+.task-panel td:last-child {
+  width: 32%;
+  padding-right: 24px;
+}
+.task-panel th {
+  color: #69758a;
+  background: #fafbfe;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.035em;
+}
+.task-panel tbody tr:last-child td {
+  border-bottom: 0;
+}
+.task-panel tbody tr:hover td {
+  background: #fafbff;
+}
+.status-column {
+  width: 22%;
+  text-align: center !important;
+}
+.task-check {
+  padding: 0;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #b8c1d1;
+  border-radius: 6px;
+  color: white;
+  font-size: 13px;
+  font-weight: 800;
+  background: white;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease,
+    transform 120ms ease;
+}
+.task-check:hover:not(:disabled) {
+  border-color: #1643e7;
+  transform: scale(1.06);
+}
+.task-check:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+.task-check.checked {
+  border-color: #1643e7;
+  background: #1643e7;
+}
+.task-complete td:first-child {
+  color: #7a8496;
+  text-decoration: line-through;
+}
+.due-date {
+  color: #56647a;
+  white-space: nowrap;
+}
+.task-empty,
+.task-state {
+  padding: 40px 20px;
+  text-align: center;
+  color: #69758a;
+}
+.task-empty span {
+  width: 36px;
+  height: 36px;
+  margin: 0 auto 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #8290a8;
+  background: #f0f3f8;
+  border-radius: 12px;
+}
+.task-empty p {
+  margin-bottom: 4px;
+  color: #3b485d;
+  font-size: 14px;
+  font-weight: 600;
+}
+.task-empty small {
+  font-size: 12px;
+}
+.task-list-error {
+  color: #95271e;
+}
+@media (max-width: 900px) {
+  main {
+    overflow-y: auto;
+  }
+  .workspace {
+    height: auto;
+    display: flex;
+    flex-direction: column;
+  }
+  .chat-panel {
+    min-height: min(680px, calc(100dvh - 114px));
+  }
+  .task-panel {
+    order: -1;
+    width: 100%;
+    max-height: none;
+  }
+}
+@media (max-width: 560px) {
+  main {
+    padding: 12px;
+  }
+  .chat-panel,
+  .task-panel {
+    border-radius: 18px;
+  }
+  .compose {
+    padding-inline: 12px;
+  }
+  .thread {
+    width: calc(100% - 24px);
+  }
 }
