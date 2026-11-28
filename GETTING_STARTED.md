@@ -1,68 +1,147 @@
 # 本地开发指南
 
-## 启动
+## 环境要求
 
-安装 Node.js 24.12 或更高版本（含 npm）。在终端执行以下命令。
+- Node.js 24.12 或更高版本（含 npm）
+- DeepSeek API Key
+
+当前服务在启动时会创建 DeepSeek 客户端，因此运行前必须配置 `DEEPSEEK_API_KEY`。
+
+## 安装与启动
 
 ```sh
-git clone https://github.com/TokeNow/todo-agent.git
+git clone https://github.com/XinXu-ease/todo-agent.git
 cd todo-agent
 npm ci
+cp .env.example .env
+```
+
+打开 `.env` 并填写：
+
+```dotenv
+DEEPSEEK_API_KEY=你的API-Key
+DEEPSEEK_MODEL=deepseek-flash
+```
+
+如需让“今天”“明天”等日期表达使用指定时区，还可以增加一个 IANA 时区：
+
+```dotenv
+APP_TIME_ZONE=America/New_York
+```
+
+然后启动开发服务：
+
+```sh
 npm run dev
 ```
 
-浏览器打开 <http://127.0.0.1:3000>。前后端共用这个地址，修改服务端代码后服务会自动重启。修改聊天界面的 TSX 后，在另一个终端运行 `npm run build` 并刷新页面。若 3000 端口已占用，可以用 `PORT=3001 npm run dev` 指定其他端口（macOS / Linux）。
+浏览器打开 <http://127.0.0.1:3000>：
 
-## 接入 DeepSeek
+```sh
+PORT=3001 npm run dev
+```
 
-1. 在项目根目录将 `.env.example` 复制为 `.env`。
-2. 在 `.env` 中填写 [DeepSeek 开放平台](https://platform.deepseek.com/) 的 API Key。可通过 `DEEPSEEK_MODEL` 更换模型。
-3. 重启开发服务。在服务端使用 [server/model.ts](server/model.ts) 导出的 `getModelClient()` 获取客户端，使用 `model` 读取配置的模型名称。只有发起模型请求才会产生调用费用。
+前后端共用同一个地址。服务端代码变更后会自动重启；修改前端 TSX 或 CSS 后，需要运行 `npm run build` 并刷新页面。
+
+## 使用方式
+
+可以通过中文对话创建、查看、修改和删除任务，例如：
+
+```text
+帮我记一下明天交电费
+我还有哪些任务没完成？
+电费交好了
+把取快递删掉
+```
+
+创建任务前，Agent 会先读取最新任务列表。发现语义相似的任务时，对话中会出现二次确认卡片，用户可以选择取消或仍然添加。
+
+右侧 Task List 会显示任务标题、完成状态和可选截止日期。点击完成框会调用任务 API 更新后端 TaskStore，并持久化到本地 JSON 文件。窄屏下 Task List 会移动到聊天区域上方。
+
+## 数据与日志
+
+运行时文件均位于 `data/`，并已被 Git 忽略：
+
+| 文件                                  | 用途                                           |
+| ------------------------------------- | ---------------------------------------------- |
+| `data/tasks.json`                     | 正常运行时的持久化任务列表                     |
+| `data/agent-event-log.json`           | 网页对话产生的 Agent Event 和 Tool Call 日志   |
+| `data/live-test-agent-event-log.json` | 真实 DeepSeek Live Test 产生的独立调用链路日志 |
+
+浏览器刷新后聊天记录会清空，但 `data/tasks.json` 中的任务会保留。相似任务确认暂存在服务端内存中，服务重启后会失效。
 
 ## 代码入口
 
-| 文件                                         | 用途                                       |
-| -------------------------------------------- | ------------------------------------------ |
-| [src/App.tsx](src/App.tsx)                   | 聊天界面，发送当前页面的对话历史并显示回复 |
-| [server/index.ts](server/index.ts)           | 接入智能体与任务存储，启动服务             |
-| [server/agent.ts](server/agent.ts)           | 候选人实现入口，接收消息数组，返回回复文本 |
-| [server/model.ts](server/model.ts)           | 服务端 DeepSeek 客户端与模型配置           |
-| [server/tasks.ts](server/tasks.ts)           | 任务 API 的输入校验和 HTTP 响应            |
-| [server/app.ts](server/app.ts)               | 接收对话历史，调用智能体并挂载任务 API     |
-| [server/task-store.ts](server/task-store.ts) | 读写本地 JSON 任务清单                     |
-| [server/openapi.yaml](server/openapi.yaml)   | 任务请求和响应的完整定义                   |
+| 文件                                                         | 用途                                            |
+| ------------------------------------------------------------ | ----------------------------------------------- |
+| [src/App.tsx](src/App.tsx)                                   | 管理聊天状态、任务列表状态和前端操作            |
+| [src/TaskList.tsx](src/TaskList.tsx)                         | 展示可交互的 Task List                          |
+| [src/task-client.ts](src/task-client.ts)                     | 调用任务 API 并校验前端收到的数据               |
+| [server/index.ts](server/index.ts)                           | 组装 Agent、TaskStore、日志和确认服务并启动应用 |
+| [server/agent.ts](server/agent.ts)                           | 最多四轮的 Agent Loop，返回回复和可选确认数据   |
+| [server/tools.ts](server/tools.ts)                           | Tool Schema 和 Tool 参数校验                    |
+| [server/tool-executor.ts](server/tool-executor.ts)           | 将 Tool Call 映射为 TaskStore 操作              |
+| [server/prompts.ts](server/prompts.ts)                       | System Prompt、工具选择规则和日期规则           |
+| [server/task-confirmations.ts](server/task-confirmations.ts) | 相似任务的一次性确认状态与执行逻辑              |
+| [server/agent-event-logger.ts](server/agent-event-logger.ts) | 记录调用轮次、工具结果和任务变更                |
+| [server/tasks.ts](server/tasks.ts)                           | 任务 HTTP API 的输入校验和响应                  |
+| [server/task-store.ts](server/task-store.ts)                 | 读写本地 JSON 任务清单                          |
+| [server/openapi.yaml](server/openapi.yaml)                   | 任务 API 的完整请求和响应定义                   |
+
+任务 HTTP API 和 Agent Tool Executor 共用同一个 TaskStore，不会在同一个 Node.js 进程内重复发送内部 HTTP 请求。
 
 ## 手动验证接口
 
-启动服务后，在另一个终端发送聊天消息。
+启动服务后，可以在另一个终端发送聊天消息：
 
 ```sh
 curl -sS http://127.0.0.1:3000/api/chat \
   -H 'Content-Type: application/json' \
-  -d '{"messages":[{"role":"user","content":"你好"}]}'
+  -d '{"messages":[{"role":"user","content":"你好，请介绍一下自己"}]}'
 ```
 
-初始响应为 `{"reply":"你好，欢迎使用小明智能体"}`。后续请求可在 `messages` 中按顺序传入之前的用户消息和小明的回复，再追加最新的用户消息。
+回复由当前 DeepSeek 模型生成，因此具体文字可能不同。后续请求需要在 `messages` 中依次传入之前的用户消息和 Agent 回复，再追加最新用户消息。
 
-创建一条任务，然后检查列表。
+也可以绕过 Agent，直接创建并读取任务：
 
 ```sh
 curl -sS http://127.0.0.1:3000/api/tasks \
   -H 'Content-Type: application/json' \
-  -d '{"title":"买牛奶"}'
+  -d '{"title":"交电费","dueDate":"2026-11-28"}'
+
 curl -sS http://127.0.0.1:3000/api/tasks
 ```
 
-首次创建任务时，服务会在项目根目录创建 `data/tasks.json`。这些任务会保留到下次启动，浏览器中的聊天记录则会在刷新后清空。
+任务 API 的其他请求见 [OpenAPI 说明](server/openapi.yaml)。
 
 ## 本地检查
+
+以下检查不会请求真实模型，也不会产生 DeepSeek 费用：
 
 ```sh
 npm test
 npm run typecheck
 npm run lint
-npm run fmt:check
 npm run build
 ```
 
-测试使用独立的临时目录。要预览构建产物，先停止开发服务，再运行 `npm start` 并打开同一地址。
+`npm test` 使用独立的临时任务目录；真实 DeepSeek 测试默认跳过。
+
+## Live Test
+
+运行下面的命令会调用真实 DeepSeek，并产生少量 API 费用：
+
+```sh
+npm run test:live
+```
+
+Live Test 位于 [server/agent.live.test.ts](server/agent.live.test.ts)，覆盖 README 中的六条验收对话，以及相似任务确认、截止日期、模糊查询、歧义删除和普通聊天等场景。任务数据写入系统临时目录，不会修改正式的 `data/tasks.json`；调用链路追加到 `data/live-test-agent-event-log.json`。
+
+## 运行构建版本
+
+```sh
+npm run build
+npm start
+```
+
+然后打开 <http://127.0.0.1:3000>。

@@ -52,6 +52,9 @@ Prompt要求Agent如实说明并询问用户，不自行选择。
 ## 测试与验证
 普通测试使用模拟模型，不产生Deepseek费用，21个通过；Live测试使用Deepseek模型接入（见agent.live.test.ts，覆盖README的6条验收对话，并扩展测试相似任务、截止日期、模糊指令和歧义操作），并将调用过程写入独立的live-test-agent-event-log.json
 
+## 使用
+详见GETTING_STARTED.md
+
 ## 优化空间
 现在你实现的智能体有哪些不足？未来打算怎么做？
 
