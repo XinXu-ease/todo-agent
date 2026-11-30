@@ -11,4 +11,14 @@ contextBridge.exposeInMainWorld("desktopAPI", {
   hidePanels() {
     ipcRenderer.send("panels:hide");
   },
+  onVoiceToggle(listener: () => void) {
+    const callback = () => listener();
+    ipcRenderer.on("voice:toggle", callback);
+    return () => ipcRenderer.removeListener("voice:toggle", callback);
+  },
+  onVoiceStop(listener: () => void) {
+    const callback = () => listener();
+    ipcRenderer.on("voice:stop", callback);
+    return () => ipcRenderer.removeListener("voice:stop", callback);
+  },
 });

@@ -16,6 +16,8 @@ import {
   type TaskListItem,
 } from "./task-client.ts";
 import { TaskList } from "./TaskList.tsx";
+import { requestTranscription } from "./transcription-client.ts";
+import { VoiceRecorder } from "./voice-recorder.ts";
 
 export type AppSurface = "web" | "chat" | "tasks" | "floating";
 
@@ -92,6 +94,94 @@ function ChatPanel() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
+  const recorder = useRef<VoiceRecorder | undefined>(undefined);
+  const [voiceState, setVoiceState] = useState<VoiceState>("idle");
+  const voiceStateRef = useRef<VoiceState>("idle");
+
+  function updateVoiceState(next: VoiceState) {
+    voiceStateRef.current = next;
+    setVoiceState(next);
+  }
+
+  const cancelVoiceInput = useCallback(() => {
+    recorder.current?.cancel();
+    recorder.current = undefined;
+    if (
+      voiceStateRef.current === "recording" ||
+      voiceStateRef.current === "requesting-permission"
+    ) {
+      updateVoiceState("idle");
+    }
+  }, []);
+
+  const toggleVoiceInput = useCallback(async () => {
+    if (pending || voiceStateRef.current === "transcribing") return;
+    if (voiceStateRef.current === "recording") {
+      const activeRecorder = recorder.current;
+      if (!activeRecorder) return;
+      updateVoiceState("transcribing");
+      try {
+        const audio = await activeRecorder.stop();
+        recorder.current = undefined;
+        const result = await requestTranscription(audio);
+        setDraft((current) => (current ? `${current} ${result.text}` : result.text));
+        updateVoiceState("idle");
+        requestAnimationFrame(() => input.current?.focus());
+      } catch (cause) {
+        recorder.current = undefined;
+        updateVoiceState("error");
+        setError(
+          cause instanceof Error ? `语音输入失败：${cause.message}` : "语音输入失败，请重试。",
+        );
+      }
+      return;
+    }
+
+    setError("");
+    updateVoiceState("requesting-permission");
+    const nextRecorder = new VoiceRecorder();
+    recorder.current = nextRecorder;
+    try {
+      await nextRecorder.start(() => void toggleVoiceInput());
+      updateVoiceState("recording");
+    } catch (cause) {
+      nextRecorder.cancel();
+      recorder.current = undefined;
+      updateVoiceState("error");
+      setError(cause instanceof Error ? `无法使用麦克风：${cause.message}` : "无法使用麦克风。");
+    }
+  }, [pending]);
+
+  const stopVoiceInput = useCallback(() => {
+    if (voiceStateRef.current === "recording") void toggleVoiceInput();
+  }, [toggleVoiceInput]);
+
+  useEffect(() => {
+    const removeListener = window.desktopAPI?.onVoiceToggle(() => void toggleVoiceInput());
+    const removeStopListener = window.desktopAPI?.onVoiceStop(stopVoiceInput);
+    function stopOnTyping(event: globalThis.KeyboardEvent) {
+      if (voiceStateRef.current !== "recording") return;
+      if (
+        event.key === "Shift" ||
+        event.key === "Control" ||
+        event.key === "Alt" ||
+        event.key === "Meta"
+      ) {
+        return;
+      }
+      event.preventDefault();
+      stopVoiceInput();
+    }
+    window.addEventListener("blur", cancelVoiceInput);
+    window.addEventListener("keydown", stopOnTyping, true);
+    return () => {
+      removeListener?.();
+      removeStopListener?.();
+      window.removeEventListener("blur", cancelVoiceInput);
+      window.removeEventListener("keydown", stopOnTyping, true);
+      cancelVoiceInput();
+    };
+  }, [cancelVoiceInput, stopVoiceInput, toggleVoiceInput]);
 
   async function send(text: string) {
     const content = text.trim();
@@ -188,7 +278,7 @@ function ChatPanel() {
             placeholder="输入消息…"
             rows={2}
             value={draft}
-            readOnly={pending}
+            readOnly={pending || voiceState === "transcribing"}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
               if (isSendShortcut(event)) {
@@ -197,14 +287,42 @@ function ChatPanel() {
               }
             }}
           />
+          {window.desktopAPI && (
+            <button
+              type="button"
+              className={`voice ${voiceState}`}
+              onClick={() => void toggleVoiceInput()}
+              disabled={pending || voiceState === "transcribing"}
+              aria-label={voiceLabel(voiceState)}
+              title={voiceLabel(voiceState)}
+            >
+              {voiceState === "recording" ? "■" : "●"}
+            </button>
+          )}
           <button className="send" disabled={pending || !draft.trim()} aria-label="发送消息">
             ↑
           </button>
         </form>
+        {voiceState === "recording" && (
+          <small className="voice-status">正在聆听，再按快捷键停止</small>
+        )}
+        {voiceState === "requesting-permission" && (
+          <small className="voice-status">正在请求麦克风权限…</small>
+        )}
+        {voiceState === "transcribing" && <small className="voice-status">正在识别语音…</small>}
         <small>Enter 发送 · Shift + Enter 换行</small>
       </div>
     </section>
   );
+}
+
+type VoiceState = "idle" | "requesting-permission" | "recording" | "transcribing" | "error";
+
+function voiceLabel(state: VoiceState) {
+  if (state === "recording") return "停止语音输入";
+  if (state === "requesting-permission") return "正在请求麦克风权限";
+  if (state === "transcribing") return "正在识别语音";
+  return "开始语音输入";
 }
 
 function TaskPanel() {

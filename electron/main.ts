@@ -6,10 +6,12 @@ import {
   app,
   BrowserWindow,
   dialog,
+  globalShortcut,
   ipcMain,
   Menu,
   nativeImage,
   screen,
+  session,
   Tray,
   type Rectangle as ElectronRectangle,
   type WebPreferences,
@@ -76,12 +78,15 @@ async function startDesktopApp() {
   createWindows();
   createTray();
   registerIpc();
+  configureMicrophonePermission();
+  registerVoiceShortcut();
 
   if (process.platform === "darwin") app.dock?.hide();
 
   app.on("activate", () => iconWindow.show());
   app.on("before-quit", () => {
     quitting = true;
+    globalShortcut.unregisterAll();
   });
 }
 
@@ -202,12 +207,54 @@ function createTray() {
     Menu.buildFromTemplate([
       { label: "打开聊天", click: () => showPanel("chat") },
       { label: "打开任务列表", click: () => showPanel("tasks") },
+      { label: "开始/停止语音输入", click: toggleVoiceInput },
+      { label: "停止语音输入", click: stopVoiceInput },
       { label: "隐藏全部", click: hidePanels },
       { type: "separator" },
       { label: "退出", click: quitDesktopApp },
     ]),
   );
   tray.on("click", () => showPanel("chat"));
+}
+
+function configureMicrophonePermission() {
+  session.defaultSession.setPermissionRequestHandler(
+    (webContents, permission, callback, details) => {
+      const isLocalTodoPage = new URL(webContents.getURL()).origin === SERVICE_URL;
+      const requestsOnlyMicrophone = Boolean(
+        permission === "media" &&
+        "mediaTypes" in details &&
+        details.mediaTypes?.length &&
+        details.mediaTypes?.every((type) => type === "audio"),
+      );
+      callback(isLocalTodoPage && requestsOnlyMicrophone);
+    },
+  );
+  session.defaultSession.setPermissionCheckHandler((_webContents, permission, requestingOrigin) => {
+    return permission === "media" && requestingOrigin === SERVICE_URL;
+  });
+}
+
+function registerVoiceShortcut() {
+  const shortcuts = [
+    ["CommandOrControl+Shift+Space", toggleVoiceInput],
+    ["CommandOrControl+Shift+Enter", stopVoiceInput],
+  ] as const;
+  for (const [shortcut, handler] of shortcuts) {
+    if (!globalShortcut.register(shortcut, handler)) {
+      console.warn(`无法注册全局语音快捷键：${shortcut}。它可能已被其他应用占用。`);
+    }
+  }
+}
+
+function toggleVoiceInput() {
+  showPanel("chat");
+  setTimeout(() => chatWindow.webContents.send("voice:toggle"), 0).unref();
+}
+
+function stopVoiceInput() {
+  if (chatWindow?.isDestroyed()) return;
+  chatWindow.webContents.send("voice:stop");
 }
 
 function registerIpc() {

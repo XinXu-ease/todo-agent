@@ -28,6 +28,12 @@ async function startTestApp(t: TestContext) {
       conversations.push(messages);
       return { reply: "收到" };
     },
+    transcriber: {
+      async transcribe(audio) {
+        assert.ok(audio.byteLength > 0);
+        return { text: "添加买牛奶", durationMs: 800 };
+      },
+    },
   });
 
   const server = app.listen(0, "127.0.0.1");
@@ -53,6 +59,31 @@ async function startTestApp(t: TestContext) {
 
   return { request, conversations, confirmations, filename, tasks, baseUrl };
 }
+
+test("语音转写 API 将 WAV 音频交给转写服务", async (t) => {
+  const { baseUrl } = await startTestApp(t);
+  const response = await fetch(`${baseUrl}/api/transcriptions`, {
+    method: "POST",
+    headers: { "Content-Type": "audio/wav" },
+    body: new Uint8Array([82, 73, 70, 70]),
+  });
+  assert.deepEqual(await response.json(), { text: "添加买牛奶", durationMs: 800 });
+});
+
+test("语音转写 API 拒绝空或错误格式音频", async (t) => {
+  const { baseUrl } = await startTestApp(t);
+  const empty = await fetch(`${baseUrl}/api/transcriptions`, {
+    method: "POST",
+    headers: { "Content-Type": "audio/wav" },
+  });
+  assert.equal(empty.status, 400);
+  const unsupported = await fetch(`${baseUrl}/api/transcriptions`, {
+    method: "POST",
+    headers: { "Content-Type": "audio/webm" },
+    body: new Uint8Array([1]),
+  });
+  assert.equal(unsupported.status, 400);
+});
 
 test("健康检查可以识别 Todo Agent 服务", async (t) => {
   const { request } = await startTestApp(t);

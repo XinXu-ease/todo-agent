@@ -5,6 +5,29 @@ info:
 servers:
   - url: http://127.0.0.1:3000
 paths:
+  /api/transcriptions:
+    post:
+      summary: 将 WAV 语音转为文字
+      requestBody:
+        required: true
+        content:
+          audio/wav:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: 转写成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [text, durationMs]
+                properties:
+                  text: { type: string }
+                  durationMs: { type: integer }
+        "400": { description: 无效音频 }
+        "502": { description: DeepSeek 语音服务不可用 }
   /api/health:
     get:
       operationId: getHealth

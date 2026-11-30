@@ -251,6 +251,38 @@ textarea {
   color: white;
   font-size: 24px;
 }
+.voice {
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 12px;
+  width: 42px;
+  height: 42px;
+  color: #40506a;
+  background: #edf1f8;
+  font-size: 16px;
+  line-height: 1;
+}
+.voice:hover:not(:disabled) {
+  background: #dfe7f7;
+}
+.voice.recording {
+  color: white;
+  background: #d83b45;
+  animation: voice-pulse 1.2s ease-in-out infinite;
+}
+.voice:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+.voice-status {
+  color: #bd2934 !important;
+  font-weight: 600;
+}
+@keyframes voice-pulse {
+  50% {
+    transform: scale(0.94);
+  }
+}
 .send:disabled {
   background: #e3e7f1;
   color: #667289;

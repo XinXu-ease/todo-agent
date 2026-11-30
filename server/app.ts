@@ -10,14 +10,16 @@ import {
 import type { ConfirmationResolution } from "./task-confirmations.ts";
 import type { TaskStore } from "./task-store.ts";
 import { taskRouter } from "./tasks.ts";
+import { TranscriptionError, type Transcriber } from "./transcription.ts";
 
 interface AppDependencies {
   reply(messages: ChatMessage[]): Promise<ChatResponse>;
   resolveConfirmation?(id: string, action: ConfirmationDecision): ConfirmationResolution;
   tasks: TaskStore;
+  transcriber?: Transcriber;
 }
 
-export function createApp({ reply, resolveConfirmation, tasks }: AppDependencies) {
+export function createApp({ reply, resolveConfirmation, tasks, transcriber }: AppDependencies) {
   const app = express();
   app.use(express.json({ limit: "1mb" }));
 
@@ -46,6 +48,26 @@ export function createApp({ reply, resolveConfirmation, tasks }: AppDependencies
     if (!result.ok) return res.status(result.status).json({ error: result.error });
     res.json(result.response);
   });
+
+  app.post(
+    "/api/transcriptions",
+    express.raw({ type: ["audio/wav", "audio/x-wav"], limit: "8mb" }),
+    async (req, res) => {
+      if (!transcriber) return res.status(503).json({ error: "语音识别服务暂时不可用。" });
+      if (!Buffer.isBuffer(req.body) || req.body.byteLength === 0) {
+        return res.status(400).json({ error: "请上传有效的 WAV 音频。" });
+      }
+      try {
+        const result = await transcriber.transcribe(req.body);
+        res.json(result);
+      } catch (error) {
+        if (error instanceof TranscriptionError) {
+          return res.status(error.status).json({ error: error.message });
+        }
+        throw error;
+      }
+    },
+  );
 
   app.use("/api/tasks", taskRouter(tasks));
   app.use("/api", (_req, res) => res.status(404).json({ error: "接口不存在。" }));
